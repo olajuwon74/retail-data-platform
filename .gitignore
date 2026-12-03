@@ -1,0 +1,22 @@
+.venv/
+.venv_old/
+.env
+__pycache__/
+*.pyc
+.DS_Store
+# Environment variables
+.env
+
+# Python virtual environments
+.venv/
+.venv_old/
+
+# Python generated files
+__pycache__/
+*.pyc
+
+# Logs
+logs/
+
+# macOS
+.DS_Store
