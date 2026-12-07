@@ -311,3 +311,75 @@ def load_dataframe(table_name, dataframe):
     finally:
         cursor.close()
         connection.close()
+
+
+
+def get_watermark(table_name):
+    """Retrieve the last successful watermark for a table."""
+
+    if table_name not in PRIMARY_KEYS:
+        raise ValueError(f"Unsupported table: {table_name}")
+
+    connection = get_warehouse_connection()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT last_successful_watermark
+            FROM staging.etl_watermarks
+            WHERE table_name = %s;
+        """, (table_name,))
+
+        result = cursor.fetchone()
+
+        if result is None:
+            return None
+
+        return result[0]
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+def save_watermark(table_name, watermark):
+    """Save or update a table's successful extraction watermark."""
+
+    if table_name not in PRIMARY_KEYS:
+        raise ValueError(f"Unsupported table: {table_name}")
+
+    connection = get_warehouse_connection()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            INSERT INTO staging.etl_watermarks (
+                table_name,
+                last_successful_watermark
+            )
+            VALUES (%s, %s)
+            ON CONFLICT (table_name)
+            DO UPDATE SET
+                last_successful_watermark = EXCLUDED.last_successful_watermark,
+                recorded_at = NOW();
+        """, (table_name, watermark))
+
+        connection.commit()
+
+        logger.info(
+            "Saved watermark for %s: %s",
+            table_name,
+            watermark
+        )
+
+    except Exception:
+        connection.rollback()
+        logger.exception(
+            "Failed to save watermark for %s",
+            table_name
+        )
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()

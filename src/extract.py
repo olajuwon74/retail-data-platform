@@ -1,3 +1,4 @@
+
 import time
 
 import pandas as pd
@@ -7,7 +8,6 @@ from src.db import get_source_engine
 from src.logger import logger
 
 
-# Only allow extraction from these seven source tables.
 SOURCE_TABLES = {
     "categories",
     "customers",
@@ -18,24 +18,19 @@ SOURCE_TABLES = {
     "payments",
 }
 
+PRIMARY_KEYS = {
+    "categories": "category_id",
+    "customers": "customer_id",
+    "addresses": "address_id",
+    "products": "product_id",
+    "orders": "order_id",
+    "order_items": "order_item_id",
+    "payments": "payment_id",
+}
 
-def extract_table(
-    table_name,
-    watermark=None,
-    cutoff=None,
-    chunksize=None
-):
-    """
-    Extract records from a source table.
 
-    If a watermark is provided, retrieve records updated
-    after that watermark.
-
-    If a cutoff is provided, exclude records updated after
-    that cutoff.
-
-    If chunksize is provided, return records in chunks.
-    """
+def build_extraction_query(table_name, watermark=None, cutoff=None):
+    """Build a validated source extraction query."""
 
     if table_name not in SOURCE_TABLES:
         raise ValueError(f"Unsupported source table: {table_name}")
@@ -55,22 +50,41 @@ def extract_table(
     if conditions:
         query += " WHERE " + " AND ".join(conditions)
 
-    query += " ORDER BY updated_at"
+    query += f" ORDER BY updated_at, {PRIMARY_KEYS[table_name]}"
 
-    if table_name == "order_items":
-        query += ", order_item_id"
-    elif table_name == "categories":
-        query += ", category_id"
-    elif table_name == "products":
-        query += ", product_id"
-    elif table_name == "customers":
-        query += ", customer_id"
-    elif table_name == "addresses":
-        query += ", address_id"
-    elif table_name == "orders":
-        query += ", order_id"
-    elif table_name == "payments":
-        query += ", payment_id"
+    return text(query), parameters
+
+
+def get_source_cutoff():
+    """Get a consistent timestamp from the source database."""
+
+    engine = get_source_engine()
+
+    try:
+        with engine.connect() as connection:
+            cutoff = connection.execute(
+                text("SELECT CURRENT_TIMESTAMP")
+            ).scalar_one()
+
+        logger.info("Source extraction cutoff: %s", cutoff)
+        return cutoff
+
+    finally:
+        engine.dispose()
+
+
+def extract_table(
+    table_name,
+    watermark=None,
+    cutoff=None
+):
+    """Extract a complete table or its incremental changes."""
+
+    query, parameters = build_extraction_query(
+        table_name,
+        watermark,
+        cutoff
+    )
 
     for attempt in range(1, 4):
         engine = None
@@ -85,22 +99,19 @@ def extract_table(
             engine = get_source_engine()
 
             with engine.connect() as connection:
-                result = pd.read_sql_query(
-                    text(query),
+                dataframe = pd.read_sql_query(
+                    query,
                     connection,
-                    params=parameters,
-                    chunksize=chunksize
+                    params=parameters
                 )
 
-                if chunksize is None:
-                    logger.info(
-                        "Extracted %s rows from %s",
-                        len(result),
-                        table_name
-                    )
-                    return result
+            logger.info(
+                "Extracted %s rows from %s",
+                len(dataframe),
+                table_name
+            )
 
-                return result
+            return dataframe
 
         except Exception as error:
             logger.error(
@@ -109,6 +120,9 @@ def extract_table(
                 attempt,
                 error
             )
+
+            if "EMAXCONNSESSION" in str(error):
+                raise
 
             if attempt == 3:
                 raise
@@ -120,34 +134,22 @@ def extract_table(
                 engine.dispose()
 
 
-
-def extract_table_in_chunks(table_name, chunksize=1000):
-    """
-    Extract a source table in chunks while keeping
-    the database connection open until all chunks are read.
-    """
-
-    if table_name not in SOURCE_TABLES:
-        raise ValueError(f"Unsupported source table: {table_name}")
+def extract_table_in_chunks(
+    table_name,
+    chunksize=1000,
+    watermark=None,
+    cutoff=None
+):
+    """Extract records in chunks while keeping the connection open."""
 
     if chunksize <= 0:
         raise ValueError("chunksize must be greater than zero.")
 
-    primary_keys = {
-        "categories": "category_id",
-        "customers": "customer_id",
-        "addresses": "address_id",
-        "products": "product_id",
-        "orders": "order_id",
-        "order_items": "order_item_id",
-        "payments": "payment_id",
-    }
-
-    query = f"""
-        SELECT *
-        FROM shop.{table_name}
-        ORDER BY updated_at, {primary_keys[table_name]}
-    """
+    query, parameters = build_extraction_query(
+        table_name,
+        watermark,
+        cutoff
+    )
 
     for attempt in range(1, 4):
         engine = None
@@ -164,8 +166,9 @@ def extract_table_in_chunks(table_name, chunksize=1000):
 
             with engine.connect() as connection:
                 chunks = pd.read_sql_query(
-                    text(query),
+                    query,
                     connection,
+                    params=parameters,
                     chunksize=chunksize
                 )
 
@@ -175,6 +178,7 @@ def extract_table_in_chunks(table_name, chunksize=1000):
                         len(chunk),
                         table_name
                     )
+
                     yield chunk
 
             return
@@ -186,6 +190,9 @@ def extract_table_in_chunks(table_name, chunksize=1000):
                 attempt,
                 error
             )
+
+            if "EMAXCONNSESSION" in str(error):
+                raise
 
             if attempt == 3:
                 raise

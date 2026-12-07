@@ -1,0 +1,16 @@
+
+version: 2
+
+sources:
+  - name: retail_dw
+    schema: staging
+    description: Raw retail data loaded by the Python ETL pipeline.
+
+    tables:
+      - name: categories
+      - name: customers
+      - name: addresses
+      - name: products
+      - name: orders
+      - name: order_items
+      - name: payments
