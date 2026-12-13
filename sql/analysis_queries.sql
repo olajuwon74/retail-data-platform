@@ -73,43 +73,74 @@ order by category_name, revenue_rank;
 
 
 -- What is each customer's lifetime value, and which tier (Gold, Silver, Bronze) are they in? (CASE or NTILE)
+with value_of_each_customer as (
+    select dc.customer_id, dc.first_name, dc.last_name, sum(fp.amount) as customer_value
+    from analytics.dim_customer dc
+    left join analytics.fact_payments fp
+    on dc.customer_key = fp.customer_key
+    where lower(fp.payment_status) = 'successful'
+    group by dc.customer_id, dc.first_name, dc.last_name
+)
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+select customer_id, first_name, last_name, customer_value,
+	case ntile(3) over (
+        order by customer_value desc
+        )
+            when 1 then 'Gold'
+            when 2 then 'Silver'
+            when 3 then 'Bronze'
+    end as customer_tier
+from value_of_each_customer 
+order by customer_value desc;
 
 
 -- What is the payment success rate by payment method?
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+select fp.payment_method, count(*) filter(
+	where fp.payment_status = 'successful'
+) as successful_payment,
+count(*) as total_payments,
+round(count(*) filter (
+	where fp.payment_status = 'successful') * 100 / nullif(count(*), 0), 2 ) as success_rate
+from analytics.fact_payments fp
+group by fp.payment_method
+order by success_rate desc;
 
 
 -- How many customers are new versus returning each month?
+
+with customer_first_order as (
+	 select
+        foi.customer_key,
+        dd.full_date as order_date,
+        date_trunc('month', dd.full_date) as month,
+        min(dd.full_date) over (
+            partition by foi.customer_key
+        ) as first_order_date
+    from analytics.fact_order_items foi
+    join analytics.dim_date dd
+        on foi.order_date_key = dd.date_key
+),
+monthly_customer_activity as (
+	select distinct 
+		customer_key,
+		month,
+		date_trunc('month', first_order_date) as first_order_month
+	from customer_first_order
+)
+
+select
+	month,
+	count(distinct customer_key) as total_customer,
+	
+	count(distinct customer_key) filter (
+		where month = first_order_month
+	) as new_customer,
+	
+	count(distinct customer_key) filter (
+		where month > first_order_month
+	) as returning_customer	
+    
+from monthly_customer_activity
+group by month
+order by month;
