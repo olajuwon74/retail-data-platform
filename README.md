@@ -50,7 +50,7 @@ Analytics Schema
        v
 SQL Analysis and Reporting
 ```
-
+Ingestion approach: This project uses Python for data extraction and loading. I chose this approach to gain practical experience building an ETL pipeline, managing incremental extraction, implementing watermarks, handling database connections, and controlling loading behaviour directly. I have worked with airbyte during the class and also tried out the example we were given as assessment in class and it was much easier, before now i have tried working with python and it was kinda hard so i decided to go thst route again. 
 ### Technology Stack
 
 | Technology | Purpose |
