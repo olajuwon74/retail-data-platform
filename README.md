@@ -340,6 +340,25 @@ A screenshot of the completed lineage graph is available in:
 docs/dbt_lineage.png
 ```
 
+### Failure and Recovery Demonstration
+
+The pipeline was tested with an intentionally incorrect source database password to simulate a connection failure.
+
+During the failed run:
+- The pipeline started and successfully prepared the staging schema and tables.
+- The source database rejected the connection because of invalid credentials.
+- The pipeline logged the database authentication error and terminated before source extraction began.
+
+To recover, the pipeline was rerun using the valid credentials configured in the local `.env` file. No code changes or warehouse rebuild were required.
+
+The recovery run completed successfully:
+- Categories: 8 rows loaded.
+- Products: 48 rows loaded.
+- Order items: 15 rows extracted and loaded incrementally.
+- Customers, addresses, orders and payments: no new records were found.
+
+The pipeline logged `Retail data pipeline completed successfully`, demonstrating that it could recover from a source connection failure and resume normal ingestion.
+
 ## 8. Data Warehouse Design
 
 The warehouse follows a star schema, with three dimension tables connected to two fact tables.
