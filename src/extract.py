@@ -55,22 +55,47 @@ def build_extraction_query(table_name, watermark=None, cutoff=None):
     return text(query), parameters
 
 
+
 def get_source_cutoff():
     """Get a consistent timestamp from the source database."""
 
-    engine = get_source_engine()
+    for attempt in range(1, 4):
+        engine = None
 
-    try:
-        with engine.connect() as connection:
-            cutoff = connection.execute(
-                text("SELECT CURRENT_TIMESTAMP")
-            ).scalar_one()
+        try:
+            logger.info(
+                "Getting source extraction cutoff (attempt %s)",
+                attempt
+            )
 
-        logger.info("Source extraction cutoff: %s", cutoff)
-        return cutoff
+            engine = get_source_engine()
 
-    finally:
-        engine.dispose()
+            with engine.connect() as connection:
+                cutoff = connection.execute(
+                    text("SELECT CURRENT_TIMESTAMP")
+                ).scalar_one()
+
+            logger.info("Source extraction cutoff: %s", cutoff)
+            return cutoff
+
+        except Exception as error:
+            logger.error(
+                "Failed to get source cutoff on attempt %s: %s",
+                attempt,
+                error
+            )
+
+            if "EMAXCONNSESSION" in str(error):
+                raise
+
+            if attempt == 3:
+                raise
+
+            time.sleep(2)
+
+        finally:
+            if engine is not None:
+                engine.dispose()
 
 
 def extract_table(
