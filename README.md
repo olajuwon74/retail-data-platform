@@ -632,4 +632,23 @@ It brings together Python, PostgreSQL, dbt, and SQL to demonstrate:
 - Analytical SQL development.
 - Version control and technical documentation.
 
+
+
+## 15. Troubleshooting
+
+The following checks can help resolve common setup and execution issues.
+
+| Issue | What to check |
+|---|---|
+| Python modules cannot be found | Activate the project virtual environment and run `pip install -r requirements.txt`. |
+| Source database connection fails | Check the `SOURCE_DB_` values in your local `.env` file and confirm that the source database is accessible. |
+| Local PostgreSQL connection fails | Confirm that PostgreSQL is running, the `retail_dw` database exists, and the `WAREHOUSE_DB_` settings are correct. |
+| dbt cannot find the connection profile | Confirm that `~/.dbt/profiles.yml` exists and that its profile name matches the one in `dbt/dbt_project.yml`. |
+| dbt models fail to build | Run `dbt debug --project-dir dbt` to check the connection, then inspect the error output from `dbt build --project-dir dbt`. |
+
+**Security note:** Never share or commit `.env` or `profiles.yml` files containing database credentials. Use your own local connection details.
+
+## 15. Project Outcome
+
+
 **Repository:** [retail-data-platform](https://github.com/olajuwon74/retail-data-platform)
